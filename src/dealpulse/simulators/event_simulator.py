@@ -193,6 +193,7 @@ class EventSimulator:
             "canonical_product_id": offer["canonical_product_id"],
             "platform_id": offer["platform_id"],
             "item_name": offer["item_name"],
+            "cuisine": offer["cuisine"],
             "currency": offer["currency"],
             "item_price": str(offer["item_price"]),
             "discount": offer["discount"],
