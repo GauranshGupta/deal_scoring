@@ -1,4 +1,4 @@
-"""Kafka-to-PostgreSQL relationship worker and transactional outbox publisher."""
+"""Kafka-to-PostgreSQL relationship workers and transactional outbox publisher."""
 
 from __future__ import annotations
 
@@ -10,19 +10,16 @@ import time
 from typing import Optional
 
 
-def run_relationship_consumer(
+def _run_event_consumer(
+    *,
+    topic: str,
+    group_id: str,
+    apply_event,
     bootstrap_servers: str = "localhost:9092",
-    topic: str = "customer-events",
-    group_id: str = "dealpulse-relationship-index",
-    database_url: Optional[str] = None,
 ) -> None:
-    """Consume customer activity, persist it, then commit Kafka offsets."""
+    """Consume one event stream and commit offsets after its DB transaction."""
     from kafka import KafkaConsumer
-    from dealpulse.relationships.postgres_relationship_repository import (
-        PostgresRelationshipRepository,
-    )
 
-    repository = PostgresRelationshipRepository(database_url)
     consumer = KafkaConsumer(
         topic,
         bootstrap_servers=bootstrap_servers.split(","),
@@ -31,23 +28,98 @@ def run_relationship_consumer(
         auto_offset_reset="earliest",
         value_deserializer=lambda value: value.decode("utf-8"),
     )
-
     print(f"Consuming {topic}; group={group_id}", flush=True)
     try:
         for message in consumer:
-            result = repository.apply_customer_event(message.value)
-            # Commit only after the database transaction has completed.
-            # Replays after a crash are harmless because event_id is unique.
+            result = apply_event(message.value)
+            # The repository commits dedupe/version/outbox atomically first.
             consumer.commit()
             if result.applied:
                 print(
-                    f"relationship updated: {result.customer_id} -> {result.offer_id}",
+                    f"{result.reason}: entity={result.entity_id}; "
+                    f"affected_pairs={len(result.affected_pairs)}",
                     flush=True,
                 )
-            elif result.reason != "INVALID_OR_UNSUPPORTED_EVENT":
+            elif result.reason not in {
+                "INVALID_OR_UNSUPPORTED_EVENT",
+                "INVALID_OR_UNSUPPORTED_PROFILE_EVENT",
+                "INVALID_OR_UNSUPPORTED_OFFER_EVENT",
+            }:
                 print(f"event skipped: {result.reason}", flush=True)
     finally:
         consumer.close()
+
+
+def run_relationship_consumer(
+    bootstrap_servers: str = "localhost:9092",
+    topic: str = "customer-events",
+    group_id: str = "dealpulse-relationship-index",
+    database_url: Optional[str] = None,
+) -> None:
+    """Consume customer view/click/save activity into the relationship index."""
+    from dealpulse.relationships.postgres_relationship_repository import (
+        PostgresRelationshipRepository,
+    )
+
+    repository = PostgresRelationshipRepository(database_url)
+
+    def apply(raw_event):
+        result = repository.apply_customer_event(raw_event)
+        # Keep the interaction worker's existing result shape for its logs.
+        return type(
+            "InteractionResult",
+            (),
+            {
+                "applied": result.applied,
+                "reason": result.reason,
+                "entity_id": result.customer_id,
+                "affected_pairs": ((result.customer_id, result.offer_id),)
+                if result.applied else (),
+            },
+        )()
+
+    _run_event_consumer(
+        topic=topic,
+        group_id=group_id,
+        apply_event=apply,
+        bootstrap_servers=bootstrap_servers,
+    )
+
+
+def run_customer_profile_consumer(
+    bootstrap_servers: str = "localhost:9092",
+    database_url: Optional[str] = None,
+) -> None:
+    """Fan out profile snapshots to only the customer's existing relationships."""
+    from dealpulse.relationships.postgres_relationship_repository import (
+        PostgresRelationshipRepository,
+    )
+
+    repository = PostgresRelationshipRepository(database_url)
+    _run_event_consumer(
+        topic="customer-profile-events",
+        group_id="dealpulse-profile-fanout",
+        apply_event=repository.apply_customer_profile_event,
+        bootstrap_servers=bootstrap_servers,
+    )
+
+
+def run_offer_consumer(
+    bootstrap_servers: str = "localhost:9092",
+    database_url: Optional[str] = None,
+) -> None:
+    """Fan out offer snapshots to only customers related to that offer."""
+    from dealpulse.relationships.postgres_relationship_repository import (
+        PostgresRelationshipRepository,
+    )
+
+    repository = PostgresRelationshipRepository(database_url)
+    _run_event_consumer(
+        topic="offer-events",
+        group_id="dealpulse-offer-fanout",
+        apply_event=repository.apply_offer_event,
+        bootstrap_servers=bootstrap_servers,
+    )
 
 
 def publish_outbox_once(
@@ -55,11 +127,7 @@ def publish_outbox_once(
     database_url: Optional[str] = None,
     batch_size: int = 100,
 ) -> int:
-    """Publish pending requests; mark published only after Kafka acknowledgement.
-
-    A crash after Kafka acknowledges but before the SQL commit can cause a
-    duplicate publication. Consumers must deduplicate using request_id.
-    """
+    """Publish pending requests; delivery is at-least-once, keyed by request_id."""
     from kafka import KafkaProducer
     import psycopg
 
@@ -144,7 +212,15 @@ def run_outbox_publisher(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("consume", "publish-outbox"))
+    parser.add_argument(
+        "mode",
+        choices=(
+            "consume",
+            "consume-profile-updates",
+            "consume-offer-updates",
+            "publish-outbox",
+        ),
+    )
     parser.add_argument("--bootstrap-servers", default="localhost:9092")
     parser.add_argument("--topic", default="customer-events")
     parser.add_argument("--group-id", default="dealpulse-relationship-index")
@@ -155,6 +231,10 @@ def main() -> None:
         run_relationship_consumer(
             args.bootstrap_servers, args.topic, args.group_id, args.database_url
         )
+    elif args.mode == "consume-profile-updates":
+        run_customer_profile_consumer(args.bootstrap_servers, args.database_url)
+    elif args.mode == "consume-offer-updates":
+        run_offer_consumer(args.bootstrap_servers, args.database_url)
     else:
         run_outbox_publisher(args.bootstrap_servers, args.database_url)
 
