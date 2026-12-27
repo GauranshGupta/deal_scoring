@@ -1,15 +1,33 @@
-"""Read-only FastAPI endpoints for personalized DealPulse scores."""
+"""Read-only FastAPI endpoints for personalized, catalogue-enriched deals."""
 
 from __future__ import annotations
 
 import os
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from dealpulse.scoring.postgres_score_repository import PostgresScoreRepository
+
+
+class OfferDetails(BaseModel):
+    catalogue_offer_version: int
+    restaurant_id: str
+    canonical_product_id: str
+    platform_id: str
+    item_name: str
+    cuisine: str
+    currency: str
+    item_price: Decimal
+    discount: dict[str, Any] | None
+    is_available: bool
+    estimated_delivery_minutes: int | None
+    valid_from: datetime | None
+    valid_until: datetime | None
+    updated_at: datetime
 
 
 class DealScore(BaseModel):
@@ -25,6 +43,7 @@ class DealScore(BaseModel):
     model_version: str
     scored_at: datetime
     updated_at: datetime
+    offer: OfferDetails
 
 
 class CustomerDealsResponse(BaseModel):
@@ -39,8 +58,8 @@ def create_app(score_repository: Any | None = None) -> FastAPI:
     """Create the API; repository injection keeps endpoint tests database-free."""
     application = FastAPI(
         title="DealPulse API",
-        version="0.1.0",
-        description="Read-only API for personalized deal scores.",
+        version="0.2.0",
+        description="Read-only API for personalized deals enriched by the offer catalogue.",
     )
     application.state.score_repository = (
         score_repository or PostgresScoreRepository()
@@ -70,10 +89,9 @@ def create_app(score_repository: Any | None = None) -> FastAPI:
                 offset=offset,
             )
         except Exception as error:
-            # Do not leak database connection strings or internal SQL details.
             raise HTTPException(
                 status_code=503,
-                detail="Score read model is temporarily unavailable",
+                detail="Deal read model is temporarily unavailable",
             ) from error
 
         return {"customer_id": customer_id, **result}
