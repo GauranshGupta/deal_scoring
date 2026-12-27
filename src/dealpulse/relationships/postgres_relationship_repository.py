@@ -110,6 +110,23 @@ class PostgresRelationshipRepository:
                         event_type,
                     ),
                 )
+                cursor.execute(
+                    """
+                    INSERT INTO recompute_outbox (
+                        request_id, customer_id, offer_id, trigger_event_id,
+                        trigger_event_type, status
+                    )
+                    VALUES (%s, %s, %s, %s, %s, 'PENDING')
+                    ON CONFLICT (request_id) DO NOTHING
+                    """,
+                    (
+                        f"{event_id}:{customer_id}:{offer_id}",
+                        customer_id,
+                        offer_id,
+                        event_id,
+                        event_type,
+                    ),
+                )
 
         return RelationshipUpdate(True, "RELATIONSHIP_UPDATED", customer_id, offer_id)
 
