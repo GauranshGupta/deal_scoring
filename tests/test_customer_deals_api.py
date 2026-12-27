@@ -82,6 +82,7 @@ def test_customer_deals_returns_scored_offers_by_default():
     assert body["total"] == 1
     assert body["items"][0]["offer_id"] == "offer_1"
     assert body["items"][0]["personalization_score"] == 97.0
+    assert body["items"][0]["offer"]["catalogue_offer_version"] == 2
     assert body["items"][0]["offer"]["item_name"] == "Paneer Pizza"
     assert body["items"][0]["offer"]["item_price"] == "249.00"
     assert body["items"][0]["offer"]["discount"]["value"] == 20
