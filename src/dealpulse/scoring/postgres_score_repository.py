@@ -136,9 +136,12 @@ class PostgresScoreRepository:
                         scored_at = EXCLUDED.scored_at,
                         updated_at = NOW()
                     WHERE
-                        (EXCLUDED.profile_version, EXCLUDED.offer_version)
-                        >
-                        (personalized_scores.profile_version, personalized_scores.offer_version)
+                        EXCLUDED.profile_version >= personalized_scores.profile_version
+                        AND EXCLUDED.offer_version >= personalized_scores.offer_version
+                        AND (
+                            EXCLUDED.profile_version > personalized_scores.profile_version
+                            OR EXCLUDED.offer_version > personalized_scores.offer_version
+                        )
                     RETURNING customer_id
                     """,
                     (
