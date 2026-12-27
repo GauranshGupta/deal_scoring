@@ -124,6 +124,7 @@ class EventSimulator:
                 self.offers.append(
                     {
                         "offer_id": f"offer_{offer_number:05d}",
+                        "offer_version": 1,
                         "restaurant_id": restaurant_id,
                         "canonical_product_id": f"product_{cuisine}_{dish.lower().replace(' ', '_')}",
                         "platform_id": self._random.choice(self.PLATFORMS),
@@ -189,6 +190,7 @@ class EventSimulator:
     def _offer_snapshot(self, offer: Dict[str, object]) -> dict:
         return {
             "offer_id": offer["offer_id"],
+            "offer_version": offer["offer_version"],
             "restaurant_id": offer["restaurant_id"],
             "canonical_product_id": offer["canonical_product_id"],
             "platform_id": offer["platform_id"],
@@ -226,6 +228,7 @@ class EventSimulator:
         offer = self._random.choice(self.offers)
         change = Decimal(self._random.choice((-30, -20, -10, 10, 20, 30)))
         offer["item_price"] = max(Decimal("50"), offer["item_price"] + change)
+        offer["offer_version"] = int(offer["offer_version"]) + 1
         return self._next_event("OFFER_PRICE_UPDATED", str(offer["offer_id"]), self._offer_snapshot(offer))
 
     def _offer_discount_update(self) -> dict:
@@ -244,6 +247,7 @@ class EventSimulator:
     def _offer_availability_update(self) -> dict:
         offer = self._random.choice(self.offers)
         offer["is_available"] = not bool(offer["is_available"])
+        offer["offer_version"] = int(offer["offer_version"]) + 1
         return self._next_event(
             "OFFER_AVAILABILITY_CHANGED", str(offer["offer_id"]), self._offer_snapshot(offer)
         )
