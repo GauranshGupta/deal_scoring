@@ -1,8 +1,10 @@
 # Customer deals API and offer catalogue
 
-The FastAPI service exposes personalized scores enriched with the current offer
-catalogue snapshot. It is a read-only layer: it does not calculate scores,
-mutate customer preferences, or call Kafka.
+The FastAPI service exposes personalized scores enriched with current offer
+and restaurant projections. It also accepts full customer-preference snapshots
+and publishes them to Kafka; Flink and PostgreSQL project those events
+asynchronously. The API does not calculate scores or interact with delivery
+platform checkout systems.
 
 ## Offer catalogue projection
 
@@ -52,15 +54,15 @@ catalogue snapshot: restaurant ID, product ID, platform, item name, cuisine,
 currency, price, discount, availability, ETA, validity window and catalogue
 update timestamp.
 
-Restaurant display name, rating, review count, food images and external
-platform deep links are not part of the current offer snapshot contract. They
-must be added through separate restaurant/product enrichment or explicitly
-extended event contracts; the API does not fabricate them.
+Restaurant display name, rating and review count are joined from the separate
+restaurant projection. Food images and external platform deep links are not
+present in the current event contract and are not fabricated.
 
 ## Apply migration
 
 ```cmd
 docker exec -i dealpulse-postgres psql -U dealpulse -d dealpulse < infra/postgres/migrations/005_offer_catalogue.sql
+docker exec -i dealpulse-postgres psql -U dealpulse -d dealpulse < infra/postgres/migrations/006_restaurant_and_customer_profiles.sql
 ```
 
 ## Run API locally
