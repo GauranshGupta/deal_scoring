@@ -121,6 +121,7 @@ Payload fields:
 | Field | Type | Required |
 |---|---|---:|
 | `offer_id` | string | Yes |
+| `offer_version` | integer | Yes; starts at 1 and increases for each full snapshot update |
 | `restaurant_id` | string | Yes |
 | `canonical_product_id` | string | Yes |
 | `platform_id` | string | Yes |
@@ -136,7 +137,7 @@ Payload fields:
 
 Price and discount changes must be represented as explicit events. A discount object must define its type and value, for example percentage or fixed amount; the meaning of a discount must never be inferred from an unlabelled number.
 
-The event stream should carry enough information to reconstruct current offer state by replay. Whether update events carry full snapshots or patches must be consistent per event type. For v0.1, prefer full state snapshots for offer updates.
+The event stream should carry enough information to reconstruct current offer state by replay. Every full offer snapshot must include a monotonically increasing entity-level `offer_version`; consumers apply only versions strictly greater than the currently stored version. Whether update events carry full snapshots or patches must be consistent per event type. For v0.1, prefer full state snapshots for offer updates.
 
 ### 5.4 Restaurant updates
 
