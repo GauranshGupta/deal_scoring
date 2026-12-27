@@ -40,7 +40,7 @@ class FakeCursor:
                 self.database.processed.add(event_id)
                 self.one = (event_id,)
         elif normalized.startswith("INSERT INTO relationship_entity_versions"):
-            entity_type, entity_id, _version = params
+            entity_type, entity_id = params
             self.database.versions.setdefault((entity_type, entity_id), 0)
         elif normalized.startswith("SELECT version FROM relationship_entity_versions"):
             self.one = (self.database.versions[params],)
