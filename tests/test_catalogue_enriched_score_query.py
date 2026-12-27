@@ -29,7 +29,7 @@ class QueryCursor:
                 3, "restaurant_1", "product_pizza", "platform_a",
                 "Paneer Pizza", "italian", "INR", Decimal("249.00"),
                 {"type": "PERCENTAGE", "value": 20}, True, 30,
-                None, None, now,
+                None, None, now, "Pizza House", 4.5, 320, "ACTIVE",
             ),
 
     def fetchone(self):
@@ -69,6 +69,9 @@ def test_customer_scores_are_joined_to_available_catalogue_offers(monkeypatch):
     assert result["items"][0]["offer"]["discount"]["value"] == 20
     assert all("JOIN offers o ON o.offer_id = s.offer_id" in query for query, _ in cursor.queries)
     assert all("o.is_available = TRUE" in query for query, _ in cursor.queries)
+    assert all("s.offer_version = o.offer_version" in query for query, _ in cursor.queries)
+    assert all("cp.profile_version = s.profile_version" in query for query, _ in cursor.queries)
+    assert result["items"][0]["offer"]["restaurant"]["display_name"] == "Pizza House"
 
 
 def test_customer_score_query_can_include_non_scored_statuses(monkeypatch):
