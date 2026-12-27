@@ -82,3 +82,53 @@ GET http://127.0.0.1:8000/api/v1/customers/customer_0019/deals
 A result includes the existing score fields and a nested `offer` object.
 The API uses an inner join, so a score is not presented as a deal until its
 offer snapshot has reached the catalogue. Unavailable offers are filtered out.
+
+
+## Current-score consistency and restaurant enrichment
+
+The deals read query requires both score versions to match the current projections:
+`personalized_scores.offer_version = offers.offer_version` and
+`personalized_scores.profile_version = customer_profiles.profile_version`.
+A score is therefore hidden while either an offer or profile update is waiting
+for recomputation. This is intentional: the API does not pair a stale score
+with a new price or new preferences. Once the recompute pipeline writes the
+matching score version, the deal becomes visible again.
+
+Restaurant metadata is projected from `restaurant-events` into
+`restaurants` by `restaurant_catalogue_worker`. Restaurant rows are keyed by
+(`restaurant_id`, `platform_id`); events are deduplicated by event_id and
+older occurred_at values cannot overwrite newer snapshots. Active restaurants
+are included; explicitly non-active restaurants are excluded. Missing
+restaurant metadata remains nullable and is not fabricated.
+
+Run the restaurant projection:
+
+```cmd
+set PYTHONPATH=src
+python -m dealpulse.catalogue.restaurant_catalogue_worker
+```
+
+## Customer profile API and projection
+
+The profile projection consumes full snapshots from `dealpulse-customer-state`
+(the output of the existing Flink customer-profile state job) and persists the
+latest `profile_version` in `customer_profiles`.
+
+Run the profile projection:
+
+```cmd
+set PYTHONPATH=src
+python -m dealpulse.profiles.profile_worker
+```
+
+- `GET /api/v1/customers/{customer_id}/profile` returns the latest projected profile.
+- `PUT /api/v1/customers/{customer_id}/profile` publishes a complete
+  `CUSTOMER_PREFERENCES_UPDATED` snapshot to `customer-profile-events` and
+  returns HTTP 202 with the event ID/version. The read projection is
+  asynchronous; GET may briefly return the previous version until Flink and
+  the projection worker process the event.
+
+Profile updates are full snapshots, not partial patches. The API validates
+budget/ETA ranges and preference strengths. The event producer uses the
+customer_id as Kafka key. Concurrent updates should be serialized per customer
+by the caller until an optimistic concurrency token is added.
