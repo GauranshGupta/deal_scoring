@@ -1,0 +1,1 @@
+"""Offer catalogue projection."""
