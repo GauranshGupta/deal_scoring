@@ -168,3 +168,26 @@ def test_offer_snapshots_include_cuisine():
     assert offer_events
     for event in offer_events:
         assert event["payload"]["cuisine"]
+
+
+
+def test_offer_versions_increase_on_every_offer_update():
+    events = list(
+        EventSimulator(
+            SimulatorConfig(
+                customer_count=2,
+                restaurant_count=2,
+                offers_per_restaurant=3,
+                random_event_count=150,
+                seed=19,
+            )
+        ).generate()
+    )
+    offer_events = [event for event in events if event["event_type"].startswith("OFFER_")]
+    versions_by_offer = {}
+    for event in offer_events:
+        offer_id = event["payload"]["offer_id"]
+        version = event["payload"]["offer_version"]
+        previous = versions_by_offer.get(offer_id, 0)
+        assert version > previous
+        versions_by_offer[offer_id] = version
