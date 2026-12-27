@@ -23,10 +23,16 @@ WATERMARK_OUT_OF_ORDERNESS_SECONDS = 5
 
 
 class ValidDealPulseEvent(FilterFunction):
+    """Keep records with both a valid envelope and valid event timestamp."""
+
     def filter(self, value: str) -> bool:
         from dealpulse.flink_jobs.event_validation import get_event_validation_error
+        from dealpulse.flink_jobs.event_time import get_event_timestamp_error
 
-        return get_event_validation_error(value) is None
+        return (
+            get_event_validation_error(value) is None
+            and get_event_timestamp_error(value) is None
+        )
 
 
 class InvalidDealPulseEvent(FilterFunction):
