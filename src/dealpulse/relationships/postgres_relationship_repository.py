@@ -70,16 +70,16 @@ class PostgresRelationshipRepository:
                         last_event_id
                     )
                     VALUES (
-                        %s, %s, jsonb_build_object(%s, 1), %s, %s, %s
+                        %s, %s, jsonb_build_object(%s::text, 1), %s, %s, %s
                     )
                     ON CONFLICT (customer_id, offer_id)
                     DO UPDATE SET
                         interaction_counts =
                             customer_offer_relationships.interaction_counts
                             || jsonb_build_object(
-                                %s,
+                                %s::text,
                                 COALESCE(
-                                    (customer_offer_relationships.interaction_counts ->> %s)::integer,
+                                    (customer_offer_relationships.interaction_counts ->> %s::text)::integer,
                                     0
                                 ) + 1
                             ),
