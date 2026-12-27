@@ -138,4 +138,4 @@ def test_customer_deals_returns_service_unavailable_on_repository_error():
     response = client.get("/api/v1/customers/customer_1/deals")
 
     assert response.status_code == 503
-    assert response.json()["detail"] == "Score read model is temporarily unavailable"
+    assert response.json()["detail"] == "Deal read model is temporarily unavailable"
