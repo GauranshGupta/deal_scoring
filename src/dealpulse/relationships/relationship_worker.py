@@ -84,8 +84,8 @@ def publish_outbox_once(
                     FROM recompute_outbox
                     WHERE status = 'PENDING'
                     ORDER BY created_at
-                    FOR UPDATE SKIP LOCKED
                     LIMIT %s
+                    FOR UPDATE SKIP LOCKED
                     """,
                     (batch_size,),
                 )
