@@ -150,3 +150,21 @@ def test_invalid_simulator_counts_are_rejected(kwargs):
 def test_naive_start_time_is_rejected():
     with pytest.raises(ValueError):
         SimulatorConfig(start_time=datetime(2026, 12, 27, 12, 0))
+
+
+def test_offer_snapshots_include_cuisine():
+    events = list(
+        EventSimulator(
+            SimulatorConfig(
+                customer_count=1,
+                restaurant_count=1,
+                offers_per_restaurant=3,
+                random_event_count=0,
+            )
+        ).generate()
+    )
+    offer_events = [event for event in events if event["event_type"] == "OFFER_CREATED"]
+
+    assert offer_events
+    for event in offer_events:
+        assert event["payload"]["cuisine"]
