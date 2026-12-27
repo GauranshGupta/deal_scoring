@@ -5,6 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 from fastapi import FastAPI, HTTPException, Query, status
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from dealpulse.scoring.postgres_score_repository import PostgresScoreRepository
 from dealpulse.profiles.profile_repository import CustomerProfileRepository
@@ -88,6 +89,14 @@ def create_app(score_repository: Any | None = None,
         title="DealPulse API", version="0.3.0",
         description="Personalized deals, current catalogue enrichment, and event-backed customer profiles.",
     )
+    # The local frontend is served separately by python -m http.server on port 5173.
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+        allow_credentials=False,
+        allow_methods=["GET", "PUT", "OPTIONS"],
+        allow_headers=["*"],
+    )
     application.state.score_repository = score_repository or PostgresScoreRepository()
     application.state.profile_repository = profile_repository or CustomerProfileRepository()
 
@@ -142,7 +151,7 @@ app = create_app()
 def main() -> None:
     import uvicorn
     uvicorn.run("dealpulse.api.app:app", host=os.environ.get("API_HOST", "127.0.0.1"),
-                port=int(os.environ.get("API_PORT", "8000")), reload=False)
+                port=int(os.environ.get("API_PORT", "8000"), reload=False)
 
 
 if __name__ == "__main__":
