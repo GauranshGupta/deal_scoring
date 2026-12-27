@@ -240,6 +240,7 @@ class EventSimulator:
                 "type": "PERCENTAGE",
                 "value": self._random.choice((10, 15, 20, 25, 30, 40)),
             }
+        offer["offer_version"] = int(offer["offer_version"]) + 1
         return self._next_event(
             "OFFER_DISCOUNT_UPDATED", str(offer["offer_id"]), self._offer_snapshot(offer)
         )
