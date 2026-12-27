@@ -191,8 +191,16 @@ class PostgresScoreRepository:
                     SELECT COUNT(*)
                     FROM personalized_scores s
                     JOIN offers o ON o.offer_id = s.offer_id
+                    JOIN customer_profiles cp
+                      ON cp.customer_id = s.customer_id
+                     AND cp.profile_version = s.profile_version
+                    LEFT JOIN restaurants r
+                      ON r.restaurant_id = o.restaurant_id
+                     AND r.platform_id = o.platform_id
                     WHERE s.customer_id = %s
+                      AND s.offer_version = o.offer_version
                       AND o.is_available = TRUE
+                      AND (r.status IS NULL OR UPPER(r.status) = 'ACTIVE')
                       {status_filter}
                     """,
                     (customer_id,),
@@ -211,11 +219,19 @@ class PostgresScoreRepository:
                         o.platform_id, o.item_name, o.cuisine, o.currency,
                         o.item_price, o.discount, o.is_available,
                         o.estimated_delivery_minutes, o.valid_from, o.valid_until,
-                        o.updated_at
+                        o.updated_at, r.display_name, r.rating, r.review_count, r.status
                     FROM personalized_scores s
                     JOIN offers o ON o.offer_id = s.offer_id
+                    JOIN customer_profiles cp
+                      ON cp.customer_id = s.customer_id
+                     AND cp.profile_version = s.profile_version
+                    LEFT JOIN restaurants r
+                      ON r.restaurant_id = o.restaurant_id
+                     AND r.platform_id = o.platform_id
                     WHERE s.customer_id = %s
+                      AND s.offer_version = o.offer_version
                       AND o.is_available = TRUE
+                      AND (r.status IS NULL OR UPPER(r.status) = 'ACTIVE')
                       {status_filter}
                     ORDER BY s.personalization_score DESC NULLS LAST,
                              s.updated_at DESC, s.offer_id
@@ -236,6 +252,7 @@ class PostgresScoreRepository:
             "platform_id", "item_name", "cuisine", "currency", "item_price",
             "discount", "is_available", "estimated_delivery_minutes",
             "valid_from", "valid_until", "updated_at",
+            "restaurant_name", "restaurant_rating", "restaurant_review_count", "restaurant_status",
         )
         items = []
         for row in rows:
