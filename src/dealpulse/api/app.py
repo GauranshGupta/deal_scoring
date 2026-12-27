@@ -14,7 +14,7 @@ from dealpulse.scoring.postgres_score_repository import PostgresScoreRepository
 
 
 class OfferDetails(BaseModel):
-    catalogue_offer_version: int
+    catalogue_offer_version: int = Field(validation_alias="offer_version")
     restaurant_id: str
     canonical_product_id: str
     platform_id: str
@@ -91,7 +91,7 @@ def create_app(score_repository: Any | None = None) -> FastAPI:
         except Exception as error:
             raise HTTPException(
                 status_code=503,
-                detail="Deal read model is temporarily unavailable",
+                detail="Score read model is temporarily unavailable",
             ) from error
 
         return {"customer_id": customer_id, **result}
