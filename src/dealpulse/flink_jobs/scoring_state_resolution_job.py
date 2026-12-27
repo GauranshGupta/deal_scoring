@@ -193,11 +193,16 @@ def build_job(
         type_info=Types.STRING(),
     )
 
-    reference_updates = (
-        customer_events.map(TagReferenceSnapshot("customer"), output_type=Types.STRING())
-        .union(offer_events.map(TagReferenceSnapshot("offer"), output_type=Types.STRING()))
-        .name("combine-reference-snapshot-updates")
-    )
+    customer_reference_updates = customer_events.map(
+        TagReferenceSnapshot("customer"), output_type=Types.STRING()
+    ).name("tag-customer-reference-snapshots")
+    offer_reference_updates = offer_events.map(
+        TagReferenceSnapshot("offer"), output_type=Types.STRING()
+    ).name("tag-offer-reference-snapshots")
+
+    # PyFlink's union wrapper does not expose the Java DataStream.name method
+    # consistently for the resulting union transformation. Name its inputs.
+    reference_updates = customer_reference_updates.union(offer_reference_updates)
     valid_requests = requests.map(
         ValidRecomputeRequest(), output_type=Types.STRING()
     ).filter(lambda value: value != "").name("validate-recompute-requests")
