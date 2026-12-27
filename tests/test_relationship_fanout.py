@@ -23,6 +23,12 @@ class FakeCursor:
         self.one = None
         self.many = []
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
     def execute(self, query, params=None):
         normalized = " ".join(query.split())
         self.one = None
