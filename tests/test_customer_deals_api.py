@@ -42,6 +42,7 @@ class FakeScoreRepository:
                     "valid_from": None,
                     "valid_until": None,
                     "updated_at": datetime(2026, 12, 28, tzinfo=timezone.utc),
+                    "restaurant": {"display_name": "Pizza House", "rating": 4.5, "review_count": 320, "status": "ACTIVE"},
                 },
             }
         ]
@@ -86,6 +87,7 @@ def test_customer_deals_returns_scored_offers_by_default():
     assert body["items"][0]["offer"]["item_name"] == "Paneer Pizza"
     assert body["items"][0]["offer"]["item_price"] == "249.00"
     assert body["items"][0]["offer"]["discount"]["value"] == 20
+    assert body["items"][0]["offer"]["restaurant"]["display_name"] == "Pizza House"
     assert repository.calls == [("customer_1", False, 20, 0)]
 
 
