@@ -12,8 +12,15 @@ RUN python3 -m venv /opt/pyflink-venv \
 
 ENV PATH="/opt/pyflink-venv/bin:${PATH}"
 
+# Flink's Kafka connector is a thin JAR; add its runtime libraries to Flink's classpath.
 RUN curl -fL \
     https://repo.maven.apache.org/maven2/org/apache/flink/flink-connector-kafka/3.4.0-1.20/flink-connector-kafka-3.4.0-1.20.jar \
-    -o /opt/flink/lib/flink-connector-kafka-3.4.0-1.20.jar
+    -o /opt/flink/lib/flink-connector-kafka-3.4.0-1.20.jar \
+    && curl -fL \
+    https://repo.maven.apache.org/maven2/org/apache/kafka/kafka-clients/3.4.0/kafka-clients-3.4.0.jar \
+    -o /opt/flink/lib/kafka-clients-3.4.0.jar \
+    && curl -fL \
+    https://repo.maven.apache.org/maven2/com/google/guava/guava/32.1.2-jre/guava-32.1.2-jre.jar \
+    -o /opt/flink/lib/guava-32.1.2-jre.jar
 
 USER flink
