@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f6f7f2">
+  <title>DealPulse — Your food, better deals</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#"><span class="brand-mark">D</span><span>deal<span class="brand-accent">pulse</span></span></a>
+      <div class="sidebar-label">DISCOVER</div>
+      <button class="nav-item active" data-view="deals"><span class="nav-icon">◈</span> For you</button>
+      <button class="nav-item" data-view="saved" id="saved-nav"><span class="nav-icon">♡</span> Saved deals <span class="nav-count" id="saved-count">0</span></button>
+      <div class="sidebar-label section-gap">YOUR ACCOUNT</div>
+      <button class="nav-item" id="preferences-nav"><span class="nav-icon">⚙</span> Preferences</button>
+      <div class="sidebar-bottom">
+        <div class="pulse-card"><span class="pulse-dot"></span><div><strong>Live deal engine</strong><small>Personalization active</small></div></div>
+        <div class="sidebar-foot">DEALPULSE LOCAL PREVIEW <span>v0.1</span></div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="mobile-brand"><span class="brand-mark">D</span> deal<span class="brand-accent">pulse</span></div>
+        <div class="breadcrumb">Discover <span>/</span> <strong id="breadcrumb-current">For you</strong></div>
+        <div class="top-actions">
+          <label class="customer-picker"><span>Customer</span><input id="customer-id" value="customer_0014" aria-label="Customer ID"></label>
+          <button class="avatar" id="reload-button" title="Refresh deals">↻</button>
+        </div>
+      </header>
+
+      <section class="welcome-row">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-line"></span> YOUR PERSONAL FOOD RADAR</div>
+          <h1 id="greeting">Good food. <em>Better finds.</em></h1>
+          <p class="welcome-copy">A smarter shortlist, shaped around what you love and what you want to spend.</p>
+        </div>
+        <div class="profile-chip"><span class="profile-avatar">✳</span><div><strong id="profile-customer">customer_0014</strong><small>Profile v<span id="profile-version">—</span></small></div><button id="edit-profile-top" aria-label="Edit preferences">↗</button></div>
+      </section>
+
+      <section class="stats-grid">
+        <article class="stat-card"><div class="stat-top"><span>YOUR MATCHES</span><span class="stat-symbol green">✳</span></div><strong id="stat-matches">—</strong><small>Current eligible deals</small></article>
+        <article class="stat-card"><div class="stat-top"><span>YOUR BUDGET</span><span class="stat-symbol">₹</span></div><strong id="stat-budget">—</strong><small>Maximum per order</small></article>
+        <article class="stat-card"><div class="stat-top"><span>TOP MATCH</span><span class="stat-symbol orange">↗</span></div><strong id="stat-score">—</strong><small id="stat-top-name">Personalization score</small></article>
+      </section>
+
+      <section class="toolbar">
+        <div><h2 id="section-title">Picked for you</h2><p id="section-subtitle">Ranked against your preferences, not everyone else's.</p></div>
+        <div class="toolbar-controls">
+          <label class="filter-control"><span>Platform</span><select id="platform-filter"><option value="all">All platforms</option><option value="platform_a">Platform A</option><option value="platform_b">Platform B</option></select></label>
+          <label class="filter-control"><span>Sort by</span><select id="sort-select"><option value="score">Best match</option><option value="price">Price: low to high</option><option value="eta">Fastest delivery</option></select></label>
+        </div>
+      </section>
+
+      <div class="notice hidden" id="notice" role="status"></div>
+      <section class="deal-grid" id="deal-grid" aria-live="polite">
+        <div class="loading-card">Finding your best deals…</div>
+      </section>
+      <div class="empty-state hidden" id="empty-state"><div class="empty-icon">⌕</div><h3>No deals found</h3><p>Try another platform or refresh your recommendations.</p><button class="primary-button" id="reset-filters">Clear filters</button></div>
+      <footer class="page-footer"><span>Made around your appetite.</span><span>DealPulse · Personalized deal intelligence</span></footer>
+    </main>
+  </div>
+
+  <div class="modal-backdrop hidden" id="profile-modal">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head"><div><div class="eyebrow">TUNE YOUR RADAR</div><h2 id="modal-title">Your preferences</h2><p>Small changes. A better shortlist.</p></div><button class="close-button" id="close-modal" aria-label="Close">×</button></div>
+      <form id="profile-form">
+        <div class="form-grid">
+          <label>Preferred budget (₹)<input type="number" min="0" step="1" id="preferred-budget" required></label>
+          <label>Maximum budget (₹)<input type="number" min="0" step="1" id="max-budget" required></label>
+          <label>Preferred ETA (minutes)<input type="number" min="0" id="preferred-eta"></label>
+          <label>Maximum ETA (minutes)<input type="number" min="0" id="max-eta"></label>
+          <label>Minimum restaurant rating<input type="number" min="0" max="5" step="0.1" id="minimum-rating"></label>
+          <label>Preferred platform<select id="preferred-platform"><option value="">No preference</option><option value="platform_a">Platform A</option><option value="platform_b">Platform B</option></select></label>
+        </div>
+        <div class="form-section-title">Cuisine preferences</div>
+        <div class="cuisine-options" id="cuisine-options">
+          <label class="cuisine-option"><input type="checkbox" value="indian"> Indian</label>
+          <label class="cuisine-option"><input type="checkbox" value="italian"> Italian</label>
+          <label class="cuisine-option"><input type="checkbox" value="chinese"> Chinese</label>
+          <label class="cuisine-option"><input type="checkbox" value="american"> American</label>
+          <label class="cuisine-option"><input type="checkbox" value="mexican"> Mexican</label>
+        </div>
+        <div class="modal-actions"><span id="profile-save-status" role="status"></span><button type="button" class="secondary-button" id="cancel-profile">Cancel</button><button type="submit" class="primary-button" id="save-profile">Save preferences <span>↗</span></button></div>
+      </form>
+    </section>
+  </div>
+  <script src="./app.js"></script>
+</body>
+</html>
