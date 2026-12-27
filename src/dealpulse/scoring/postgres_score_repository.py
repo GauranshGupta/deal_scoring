@@ -257,6 +257,13 @@ class PostgresScoreRepository:
         items = []
         for row in rows:
             item = dict(zip(fields, row[:len(fields)]))
-            item["offer"] = dict(zip(offer_fields, row[len(fields):]))
+            offer = dict(zip(offer_fields, row[len(fields):]))
+            offer["restaurant"] = {
+                "display_name": offer.pop("restaurant_name"),
+                "rating": offer.pop("restaurant_rating"),
+                "review_count": offer.pop("restaurant_review_count"),
+                "status": offer.pop("restaurant_status"),
+            }
+            item["offer"] = offer
             items.append(item)
         return {"items": items, "total": total, "limit": limit, "offset": offset}
