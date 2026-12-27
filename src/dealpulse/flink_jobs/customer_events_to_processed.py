@@ -51,8 +51,8 @@ class OccurredAtTimestampAssigner(TimestampAssigner):
         from dealpulse.flink_jobs.event_time import parse_event_timestamp_ms
 
         timestamp_ms = parse_event_timestamp_ms(value)
-        # Invalid timestamps are filtered immediately downstream. Returning
-        # the previous timestamp here keeps the assigner total and safe.
+        # Invalid timestamps have already been filtered before this assigner.
+        # Keep a defensive fallback in case the upstream contract changes.
         return timestamp_ms if timestamp_ms is not None else record_timestamp
 
 
@@ -90,21 +90,21 @@ def build_job(
         "validate-dealpulse-event-envelope"
     )
 
-    # Apply the Python timestamp assigner downstream of from_source. This keeps
-    # timestamp extraction in the Python operator path for this PyFlink version.
+    # Filter malformed timestamps BEFORE assigning timestamps. Otherwise the
+    # Kafka record timestamp fallback could advance watermarks for bad events.
+    valid_timestamp_records = valid_envelopes.filter(ValidEventTimestamp()).name(
+        "validate-occurred-at-timestamp"
+    )
+
     watermark_strategy = (
         WatermarkStrategy.for_bounded_out_of_orderness(
             Duration.of_seconds(WATERMARK_OUT_OF_ORDERNESS_SECONDS)
         )
         .with_timestamp_assigner(OccurredAtTimestampAssigner())
     )
-    event_time_records = valid_envelopes.assign_timestamps_and_watermarks(
+    event_time_records = valid_timestamp_records.assign_timestamps_and_watermarks(
         watermark_strategy
     ).name("assign-occurred-at-and-generate-watermarks")
-
-    valid_timestamp_records = event_time_records.filter(ValidEventTimestamp()).name(
-        "validate-occurred-at-timestamp"
-    )
 
     sink = (
         KafkaSink.builder()
@@ -119,7 +119,7 @@ def build_job(
         .build()
     )
 
-    valid_timestamp_records.sink_to(sink).name("dealpulse-processed-events-sink")
+    event_time_records.sink_to(sink).name("dealpulse-processed-events-sink")
     return env
 
 
