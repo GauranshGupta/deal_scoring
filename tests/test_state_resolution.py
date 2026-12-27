@@ -107,3 +107,11 @@ def test_resolution_uses_snapshot_versions_and_existing_scorer():
     assert result["offer_version"] == 3
     assert result["result"]["status"] == "scored"
     assert result["result"]["personalization_score"] == 100.0
+
+
+def test_resolution_rejects_snapshot_for_different_pair():
+    request = {"request_id": "r1", "customer_id": "customer_1", "offer_id": "offer_1"}
+    with pytest.raises(ValueError, match="customer snapshot"):
+        resolve_recompute_request(request, profile_event(customer_id="customer_2"), offer_event())
+    with pytest.raises(ValueError, match="offer snapshot"):
+        resolve_recompute_request(request, profile_event(), offer_event(offer_id="offer_2"))
