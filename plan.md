@@ -1,3 +1,5 @@
+> **Architecture correction (2026-12-27):** This file contains the original batch-scoring plan and is retained as historical context. It is superseded as the active implementation roadmap by [docs/design/event-contracts.md](docs/design/event-contracts.md). DealPulse is being developed as an event-driven Kafka + Apache Flink streaming system. Do not implement the old standalone batch-scoring phases or treat the old "Current Development Status" section below as current. The streaming implementation roadmap will replace this document in a subsequent architecture update.
+
 # DealPulse — Personalized Deal Scoring Engine
 
 **Project version:** 0.1.0  
