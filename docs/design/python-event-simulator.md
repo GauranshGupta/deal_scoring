@@ -1,40 +1,50 @@
-# DealPulse Python Event Simulator
+# Python event simulator and Kafka publisher
 
-This module generates deterministic synthetic events for the DealPulse Kafka + Flink pipeline. It uses only the Python standard library and does not connect to Kafka.
+DealPulse uses a two-step ingestion path: the simulator generates deterministic synthetic events as JSON Lines (JSONL), then a separate Python publisher routes those events to Kafka.
 
-## Run from the repository root
+## 1. Generate events
 
-Activate the existing virtual environment, then run:
+From the repository root:
 
 ```cmd
 set PYTHONPATH=src
 python -m dealpulse.simulators.cli --customers 20 --restaurants 8 --offers-per-restaurant 5 --events 200 --seed 42 --output data/events.jsonl
 ```
 
-To stream JSONL to the terminal instead:
+The output directory is created when needed. Each line contains one versioned event envelope. Initial events establish customer profiles, restaurant states, and offer snapshots. Subsequent events simulate searches, views, clicks, saves, offer price/discount/availability changes, and order lifecycles.
+
+To write JSONL to stdout instead of a file:
 
 ```cmd
 set PYTHONPATH=src
 python -m dealpulse.simulators.cli --events 20
 ```
 
-The generated file contains one JSON event per line. The first events establish customer profiles, restaurant states and offer snapshots. The remaining events simulate searches, views, clicks, saves, offer price/discount/availability changes, and order lifecycles.
+The same configuration and seed produce the same event sequence. The simulator advances a synthetic UTC event clock; it does not use wall-clock time.
 
-## Reproducibility
+## 2. Publish the JSONL file to Kafka
 
-The same configuration and seed produce the same event sequence. Event IDs are sequential within a run. The simulator advances a synthetic UTC event clock; it does not use wall-clock time.
+Start Kafka first, then run:
 
-## Scope
+```cmd
+set PYTHONPATH=src
+python -m dealpulse.producers.kafka_producer_cli --input data/events.jsonl --bootstrap-servers localhost:9092
+```
 
-- Generates synthetic data only.
-- Does not publish to Kafka.
-- Does not calculate deal scores.
-- Does not claim to model real Swiggy/Zomato source feeds.
-- Keeps Kafka producer and Flink consumer integration as later tasks.
+The publisher validates each event's type, entity identifier and payload key, routes it to the corresponding topic, uses the entity ID as the Kafka key, waits for broker acknowledgements, and reports the number published.
+
+Routing is defined in `src/dealpulse/producers/producer.py`. Customer interactions go to `customer-events`; profile snapshots to `customer-profile-events`; offer changes to `offer-events`; restaurant changes to `restaurant-events`; and order lifecycle events to `order-events`.
+
+## Scope and limitations
+
+- The simulator creates synthetic data; it does not scrape or connect to live delivery platforms.
+- The simulator itself does not connect to Kafka; publishing is handled by the separate Kafka adapter/CLI.
+- It does not calculate deal scores. Scoring is performed downstream by the Flink resolution job using the Python scoring component.
+- Generated events are illustrative workload inputs, not a claim that a real delivery platform exposes these exact event feeds.
 
 ## Tests
 
 ```cmd
 set PYTHONPATH=src
-python -m pytest tests/test_event_simulator.py -v
+python -m pytest tests/test_event_simulator.py tests/test_kafka_producer.py -v
 ```
