@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal
 
 from dealpulse.catalogue.offer_catalogue_repository import OfferCatalogueRepository
 
@@ -127,7 +128,7 @@ def test_first_offer_snapshot_is_persisted(monkeypatch):
     assert result["applied"]
     assert result["reason"] == "OFFER_UPSERTED"
     assert database.offers["offer_1"]["version"] == 1
-    assert database.offers["offer_1"]["price"] == "249.00"
+    assert database.offers["offer_1"]["price"] == Decimal("249.00")
 
 
 def test_duplicate_event_is_idempotent(monkeypatch):
@@ -156,7 +157,7 @@ def test_only_higher_offer_version_replaces_catalogue(monkeypatch):
     assert stale["reason"] == "STALE_OR_EQUAL_VERSION"
     assert newer["applied"]
     assert database.offers["offer_1"]["version"] == 2
-    assert database.offers["offer_1"]["price"] == "229.00"
+    assert database.offers["offer_1"]["price"] == Decimal("229.00")
 
 
 def test_availability_update_is_projected(monkeypatch):
