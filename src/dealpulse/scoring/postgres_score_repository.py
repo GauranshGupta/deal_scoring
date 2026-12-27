@@ -171,7 +171,11 @@ class PostgresScoreRepository:
         limit: int = 20,
         offset: int = 0,
     ) -> dict[str, Any]:
-        """Return the customer's latest scores, ranked for the API read path."""
+        """Return ranked scores enriched with the current offer catalogue snapshot.
+
+        An INNER JOIN intentionally excludes scores whose offer has not yet
+        reached the catalogue, and unavailable offers are not shown as deals.
+        """
         if not isinstance(customer_id, str) or not customer_id.strip():
             raise ValueError("customer_id must be a non-empty string")
         if not 1 <= limit <= 100:
@@ -179,14 +183,17 @@ class PostgresScoreRepository:
         if offset < 0:
             raise ValueError("offset must be non-negative")
 
-        status_filter = "" if include_ineligible else "AND status = 'scored'"
+        status_filter = "" if include_ineligible else "AND s.status = 'scored'"
         with self._connect() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
                     f"""
                     SELECT COUNT(*)
-                    FROM personalized_scores
-                    WHERE customer_id = %s {status_filter}
+                    FROM personalized_scores s
+                    JOIN offers o ON o.offer_id = s.offer_id
+                    WHERE s.customer_id = %s
+                      AND o.is_available = TRUE
+                      {status_filter}
                     """,
                     (customer_id,),
                 )
@@ -194,13 +201,24 @@ class PostgresScoreRepository:
 
                 cursor.execute(
                     f"""
-                    SELECT customer_id, offer_id, status, personalization_score,
-                           feature_scores, data_confidence, reason_codes,
-                           profile_version, offer_version, model_version,
-                           scored_at, updated_at
-                    FROM personalized_scores
-                    WHERE customer_id = %s {status_filter}
-                    ORDER BY personalization_score DESC NULLS LAST, updated_at DESC, offer_id
+                    SELECT
+                        s.customer_id, s.offer_id, s.status,
+                        s.personalization_score, s.feature_scores,
+                        s.data_confidence, s.reason_codes,
+                        s.profile_version, s.offer_version, s.model_version,
+                        s.scored_at, s.updated_at,
+                        o.offer_version, o.restaurant_id, o.canonical_product_id,
+                        o.platform_id, o.item_name, o.cuisine, o.currency,
+                        o.item_price, o.discount, o.is_available,
+                        o.estimated_delivery_minutes, o.valid_from, o.valid_until,
+                        o.updated_at
+                    FROM personalized_scores s
+                    JOIN offers o ON o.offer_id = s.offer_id
+                    WHERE s.customer_id = %s
+                      AND o.is_available = TRUE
+                      {status_filter}
+                    ORDER BY s.personalization_score DESC NULLS LAST,
+                             s.updated_at DESC, s.offer_id
                     LIMIT %s OFFSET %s
                     """,
                     (customer_id, limit, offset),
@@ -213,6 +231,15 @@ class PostgresScoreRepository:
             "profile_version", "offer_version", "model_version",
             "scored_at", "updated_at",
         )
-        items = [dict(zip(fields, row)) for row in rows]
+        offer_fields = (
+            "offer_version", "restaurant_id", "canonical_product_id",
+            "platform_id", "item_name", "cuisine", "currency", "item_price",
+            "discount", "is_available", "estimated_delivery_minutes",
+            "valid_from", "valid_until", "updated_at",
+        )
+        items = []
+        for row in rows:
+            item = dict(zip(fields, row[:len(fields)]))
+            item["offer"] = dict(zip(offer_fields, row[len(fields):]))
+            items.append(item)
         return {"items": items, "total": total, "limit": limit, "offset": offset}
-
