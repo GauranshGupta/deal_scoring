@@ -32,10 +32,10 @@ def offer(**overrides):
     return value
 
 
-def test_perfect_match_scores_100():
+def test_weighted_score_reflects_platform_preference_strength():
     result = score_customer_offer(profile(), offer())
     assert result.status == "scored"
-    assert result.personalization_score == 100.0
+    assert result.personalization_score == 97.0
     assert result.data_confidence == 1.0
 
 
