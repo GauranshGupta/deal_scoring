@@ -125,6 +125,7 @@ Payload fields:
 | `canonical_product_id` | string | Yes |
 | `platform_id` | string | Yes |
 | `item_name` | string | Yes on create/snapshot |
+| `cuisine` | string | Yes on create/snapshot |
 | `currency` | string | Yes when price is present |
 | `item_price` | decimal string | Yes on create/price update |
 | `discount` | object | No |
