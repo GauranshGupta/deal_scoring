@@ -90,6 +90,10 @@ def resolve_recompute_request(
     """Return a deterministic JSON score envelope for the latest supplied snapshots."""
     profile = customer_event["payload"]
     offer = offer_event["payload"]
+    if profile.get("customer_id") != request.get("customer_id"):
+        raise ValueError("customer snapshot does not match recompute request")
+    if offer.get("offer_id") != request.get("offer_id"):
+        raise ValueError("offer snapshot does not match recompute request")
     result = score_customer_offer(profile, offer)
     envelope = {
         "request_id": request["request_id"],
