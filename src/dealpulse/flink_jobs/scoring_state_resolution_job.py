@@ -5,12 +5,14 @@ Inputs:
   dealpulse-offer-state
   dealpulse-recompute-requests
 
-Output:
+Outputs:
   dealpulse-scores
+  dealpulse-scoring-unresolved
 
 This MVP broadcasts reference snapshots to scoring subtasks. Requests are keyed
-by customer-offer pair. If either snapshot is missing, the request is retained
-in checkpointed keyed state and retried with processing-time timers.
+by customer-offer pair. If either snapshot is missing, a request is retained in
+checkpointed keyed state and retried for a bounded period before being routed
+to the unresolved topic.
 """
 from __future__ import annotations
 
@@ -28,6 +30,7 @@ from pyflink.datastream.connectors.kafka import (
     KafkaSource,
 )
 from pyflink.datastream.functions import KeyedBroadcastProcessFunction, MapFunction
+from pyflink.datastream.output_tag import OutputTag
 from pyflink.datastream.state import MapStateDescriptor, ValueStateDescriptor
 
 from dealpulse.scoring.state_resolution import (
@@ -43,7 +46,9 @@ REFERENCE_STATE = MapStateDescriptor(
     Types.STRING(),
     Types.STRING(),
 )
+UNRESOLVED_TAG = OutputTag("unresolved-recompute-requests", Types.STRING())
 RETRY_INTERVAL_MS = 1_000
+MAX_RETRIES = 30
 
 
 class PairKeySelector:
@@ -74,11 +79,14 @@ class ValidRecomputeRequest(MapFunction):
 
 
 class ResolveLatestPair(KeyedBroadcastProcessFunction):
-    """Pair-keyed request processor with broadcast reference state and retry timers."""
+    """Pair-keyed resolver with bounded retries for missing reference snapshots."""
 
     def open(self, runtime_context):
         self.pending_request = runtime_context.get_state(
             ValueStateDescriptor("pending-recompute-request", Types.STRING())
+        )
+        self.retry_count = runtime_context.get_state(
+            ValueStateDescriptor("missing-snapshot-retry-count", Types.INT())
         )
 
     def _try_resolve(self, raw_request: str, broadcast_state):
@@ -93,6 +101,10 @@ class ResolveLatestPair(KeyedBroadcastProcessFunction):
         offer_event = json.loads(offer_raw)
         return resolve_recompute_request(request, customer_event, offer_event)
 
+    def _clear_pending(self):
+        self.pending_request.clear()
+        self.retry_count.clear()
+
     def process_element(self, value, ctx):
         request = parse_recompute_request(value)
         if request is None:
@@ -100,16 +112,14 @@ class ResolveLatestPair(KeyedBroadcastProcessFunction):
         broadcast_state = ctx.get_broadcast_state(REFERENCE_STATE)
         result = self._try_resolve(value, broadcast_state)
         if result is not None:
-            self.pending_request.clear()
+            self._clear_pending()
             yield result
             return
 
-        # Coalesce multiple outstanding requests for this pair. Since the
-        # request is only a trigger, retaining the latest request envelope is
-        # sufficient; resolution always reads the latest reference snapshots.
         already_pending = self.pending_request.value() is not None
         self.pending_request.update(value)
         if not already_pending:
+            self.retry_count.update(0)
             ctx.timer_service().register_processing_time_timer(
                 ctx.timer_service().current_processing_time() + RETRY_INTERVAL_MS
             )
@@ -140,15 +150,37 @@ class ResolveLatestPair(KeyedBroadcastProcessFunction):
     def on_timer(self, timestamp, ctx):
         pending = self.pending_request.value()
         if pending is None:
+            self.retry_count.clear()
             return
+
         result = self._try_resolve(pending, ctx.get_broadcast_state(REFERENCE_STATE))
         if result is not None:
-            self.pending_request.clear()
+            self._clear_pending()
             yield result
-        else:
-            ctx.timer_service().register_processing_time_timer(
-                ctx.timer_service().current_processing_time() + RETRY_INTERVAL_MS
+            return
+
+        retries = (self.retry_count.value() or 0) + 1
+        self.retry_count.update(retries)
+        if retries >= MAX_RETRIES:
+            request = parse_recompute_request(pending)
+            unresolved = {
+                "event_type": "SCORING_REFERENCE_STATE_UNAVAILABLE",
+                "request_id": request["request_id"],
+                "customer_id": request["customer_id"],
+                "offer_id": request["offer_id"],
+                "retry_count": retries,
+                "reason": "customer or offer snapshot was not observed before retry limit",
+            }
+            ctx.output(
+                UNRESOLVED_TAG,
+                json.dumps(unresolved, separators=(",", ":"), sort_keys=True),
             )
+            self._clear_pending()
+            return
+
+        ctx.timer_service().register_processing_time_timer(
+            ctx.timer_service().current_processing_time() + RETRY_INTERVAL_MS
+        )
 
 
 def _source(bootstrap_servers: str, topic: str, group_id: str):
@@ -163,12 +195,28 @@ def _source(bootstrap_servers: str, topic: str, group_id: str):
     )
 
 
+def _sink(bootstrap_servers: str, topic: str):
+    return (
+        KafkaSink.builder()
+        .set_bootstrap_servers(bootstrap_servers)
+        .set_record_serializer(
+            KafkaRecordSerializationSchema.builder()
+            .set_topic(topic)
+            .set_value_serialization_schema(SimpleStringSchema())
+            .build()
+        )
+        .set_delivery_guarantee(DeliveryGuarantee.AT_LEAST_ONCE)
+        .build()
+    )
+
+
 def build_job(
     bootstrap_servers: str = "kafka:29092",
     customer_state_topic: str = "dealpulse-customer-state",
     offer_state_topic: str = "dealpulse-offer-state",
     request_topic: str = "dealpulse-recompute-requests",
     output_topic: str = "dealpulse-scores",
+    unresolved_topic: str = "dealpulse-scoring-unresolved",
     group_id: str = "dealpulse-scoring-state-resolution",
 ):
     env = StreamExecutionEnvironment.get_execution_environment()
@@ -200,8 +248,6 @@ def build_job(
         TagReferenceSnapshot("offer"), output_type=Types.STRING()
     ).name("tag-offer-reference-snapshots")
 
-    # PyFlink's union wrapper does not expose the Java DataStream.name method
-    # consistently for the resulting union transformation. Name its inputs.
     reference_updates = customer_reference_updates.union(offer_reference_updates)
     valid_requests = requests.map(
         ValidRecomputeRequest(), output_type=Types.STRING()
@@ -215,19 +261,12 @@ def build_job(
         .name("resolve-latest-customer-offer-state-and-score")
     )
 
-    sink = (
-        KafkaSink.builder()
-        .set_bootstrap_servers(bootstrap_servers)
-        .set_record_serializer(
-            KafkaRecordSerializationSchema.builder()
-            .set_topic(output_topic)
-            .set_value_serialization_schema(SimpleStringSchema())
-            .build()
-        )
-        .set_delivery_guarantee(DeliveryGuarantee.AT_LEAST_ONCE)
-        .build()
+    resolved.sink_to(_sink(bootstrap_servers, output_topic)).name(
+        "personalized-score-kafka-sink"
     )
-    resolved.sink_to(sink).name("personalized-score-kafka-sink")
+    resolved.get_side_output(UNRESOLVED_TAG).sink_to(
+        _sink(bootstrap_servers, unresolved_topic)
+    ).name("unresolved-scoring-request-kafka-sink")
     return env
 
 
@@ -238,6 +277,7 @@ def main() -> None:
     parser.add_argument("--offer-state-topic", default="dealpulse-offer-state")
     parser.add_argument("--request-topic", default="dealpulse-recompute-requests")
     parser.add_argument("--output-topic", default="dealpulse-scores")
+    parser.add_argument("--unresolved-topic", default="dealpulse-scoring-unresolved")
     parser.add_argument("--group-id", default="dealpulse-scoring-state-resolution")
     args = parser.parse_args()
 
@@ -247,6 +287,7 @@ def main() -> None:
         offer_state_topic=args.offer_state_topic,
         request_topic=args.request_topic,
         output_topic=args.output_topic,
+        unresolved_topic=args.unresolved_topic,
         group_id=args.group_id,
     ).execute("DealPulse scoring state resolution")
 
