@@ -27,6 +27,22 @@ class FakeScoreRepository:
                 "model_version": "personalized-v0.1",
                 "scored_at": datetime(2026, 12, 28, tzinfo=timezone.utc),
                 "updated_at": datetime(2026, 12, 28, tzinfo=timezone.utc),
+                "offer": {
+                    "offer_version": 2,
+                    "restaurant_id": "restaurant_1",
+                    "canonical_product_id": "product_pizza",
+                    "platform_id": "platform_a",
+                    "item_name": "Paneer Pizza",
+                    "cuisine": "italian",
+                    "currency": "INR",
+                    "item_price": "249.00",
+                    "discount": {"type": "PERCENTAGE", "value": 20},
+                    "is_available": True,
+                    "estimated_delivery_minutes": 30,
+                    "valid_from": None,
+                    "valid_until": None,
+                    "updated_at": datetime(2026, 12, 28, tzinfo=timezone.utc),
+                },
             }
         ]
         if include_ineligible:
@@ -66,6 +82,9 @@ def test_customer_deals_returns_scored_offers_by_default():
     assert body["total"] == 1
     assert body["items"][0]["offer_id"] == "offer_1"
     assert body["items"][0]["personalization_score"] == 97.0
+    assert body["items"][0]["offer"]["item_name"] == "Paneer Pizza"
+    assert body["items"][0]["offer"]["item_price"] == "249.00"
+    assert body["items"][0]["offer"]["discount"]["value"] == 20
     assert repository.calls == [("customer_1", False, 20, 0)]
 
 
