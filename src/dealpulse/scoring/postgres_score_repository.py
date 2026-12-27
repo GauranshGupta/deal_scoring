@@ -162,3 +162,57 @@ class PostgresScoreRepository:
             "customer_id": event["customer_id"],
             "offer_id": event["offer_id"],
         }
+
+    def list_customer_scores(
+        self,
+        customer_id: str,
+        *,
+        include_ineligible: bool = False,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        """Return the customer's latest scores, ranked for the API read path."""
+        if not isinstance(customer_id, str) or not customer_id.strip():
+            raise ValueError("customer_id must be a non-empty string")
+        if not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100")
+        if offset < 0:
+            raise ValueError("offset must be non-negative")
+
+        status_filter = "" if include_ineligible else "AND status = 'scored'"
+        with self._connect() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    f"""
+                    SELECT COUNT(*)
+                    FROM personalized_scores
+                    WHERE customer_id = %s {status_filter}
+                    """,
+                    (customer_id,),
+                )
+                total = cursor.fetchone()[0]
+
+                cursor.execute(
+                    f"""
+                    SELECT customer_id, offer_id, status, personalization_score,
+                           feature_scores, data_confidence, reason_codes,
+                           profile_version, offer_version, model_version,
+                           scored_at, updated_at
+                    FROM personalized_scores
+                    WHERE customer_id = %s {status_filter}
+                    ORDER BY personalization_score DESC NULLS LAST, updated_at DESC, offer_id
+                    LIMIT %s OFFSET %s
+                    """,
+                    (customer_id, limit, offset),
+                )
+                rows = cursor.fetchall()
+
+        fields = (
+            "customer_id", "offer_id", "status", "personalization_score",
+            "feature_scores", "data_confidence", "reason_codes",
+            "profile_version", "offer_version", "model_version",
+            "scored_at", "updated_at",
+        )
+        items = [dict(zip(fields, row)) for row in rows]
+        return {"items": items, "total": total, "limit": limit, "offset": offset}
+
